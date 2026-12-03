@@ -6,6 +6,8 @@
  * Description: Generic lazy segment tree
  * Time: O(\log N).
  * Usage: Implement +, upd and id for Node object; += and id for Lazy object.
+ *  seg[i] already includes lz[i], which is pending for the children.
+ *  Node::upd may only use r - l.
  * Status: stress-tested
  */
 #pragma once
@@ -35,33 +37,31 @@ const Node nid = {-INF, 0};
 
 const int sz = 1 << 18;
 struct Lazyseg {
-    vt<Node> seg;
-    vt<Lazy> lazy;
-    // careful: max is initialised to -1e18; perform range set or write build function
-    Lazyseg() : seg(2 * sz, nid), lazy(2 * sz, lid) {}
-    void push(int i, int l, int r) {
-        seg[i].upd(lazy[i], l, r);
-        if (r - l > 1) F0R (j, 2) lazy[2 * i + j] += lazy[i];
-        lazy[i] = lid;
+    // nid has mx = -INF: range-assign or build() first
+    vt<Node> seg = vt<Node>(2 * sz, nid);
+    vt<Lazy> lz = vt<Lazy>(2 * sz, lid);
+    void apply(int i, const Lazy &u, int l, int r) {
+        seg[i].upd(u, l, r), lz[i] += u;
     }
-    void upd(int lo, int hi, Lazy val, int i = 1, int l = 0, int r = sz) {
-        push(i, l, r);
+    void push(int i, int l, int m, int r) {
+        apply(2 * i, lz[i], l, m), apply(2 * i + 1, lz[i], m, r);
+        lz[i] = lid;
+    }
+    void upd(int lo, int hi, const Lazy &u,
+             int i = 1, int l = 0, int r = sz) {
         if (r <= lo || l >= hi) return;
-        if (lo <= l && r <= hi) {
-            lazy[i] += val;
-            push(i, l, r);
-            return;
-        }
+        if (lo <= l && r <= hi) return apply(i, u, l, r);
         int m = (l + r) / 2;
-        upd(lo, hi, val, 2 * i, l, m);
-        upd(lo, hi, val, 2 * i + 1, m, r);
+        push(i, l, m, r);
+        upd(lo, hi, u, 2 * i, l, m);
+        upd(lo, hi, u, 2 * i + 1, m, r);
         seg[i] = seg[2 * i] + seg[2 * i + 1];
     }
     Node query(int lo, int hi, int i = 1, int l = 0, int r = sz) {
-        push(i, l, r);
         if (r <= lo || l >= hi) return nid;
         if (lo <= l && r <= hi) return seg[i];
         int m = (l + r) / 2;
+        push(i, l, m, r);
         return query(lo, hi, 2 * i, l, m)
             + query(lo, hi, 2 * i + 1, m, r);
     }
@@ -69,10 +69,7 @@ struct Lazyseg {
     Node& operator[] (int i) {
         return seg[i + sz];
     }
-    // void pull(int i) {
-    //     seg[i] = seg[2 * i] + seg[2 * i + 1];
-    // }
-    // void build() {
-    //     for (int i = sz - 1; i > 0; i--) pull(i);
+    // void build() { // after filling (*this)[i]
+    //     ROF (i, 1, sz) seg[i] = seg[2 * i] + seg[2 * i + 1];
     // }
 };
